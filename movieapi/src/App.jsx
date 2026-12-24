@@ -27,7 +27,10 @@ if (hostname === "localhost" || hostname === "127.0.0.1") {
     });
 
     const data = await response.json();
-    setSummary(data.summary || "Sorry, no information found.");
+    setSummary(
+      data.summary ||
+        (typeof data.detail === "string" ? data.detail : "Sorry, no information found.")
+    );
   }
 
   return (

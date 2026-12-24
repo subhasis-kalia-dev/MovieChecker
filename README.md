@@ -1,54 +1,72 @@
-# 🎬 AI-Enhanced Movie/TV Series Tracker
+# AI Movie & Series Finder
 
-An intelligent **Movie & TV Series Tracker** that uses **Generative AI (OpenAI)** to provide **comprehensive, summarized, and context-aware details** for any movie or series entered by the user.  
-Built with a **React.js frontend** and **FastAPI backend**, fully containerized with **Docker**, and deployed on a **private VPS (Linux)** accessible via **[subhasiskalia.online](https://subhasiskalia.online)**.
+Enter a film or TV series and get its key details: release date, cast, ratings, a short plot and two similar titles.
 
----
+**Website:** https://subhasiskalia.online
 
-## 🚀 Key Features
+> The details are written by an AI model, not taken from a film database, so dates, ratings and cast can be wrong.
 
-- 🔍 **Smart Movie/Series Search:** Enter any movie or TV show name — the app fetches metadata and AI-generated summaries.
-- 🧠 **AI-Powered Summaries:** Uses OpenAI’s LLM to produce a human-like overview, cast insights, and genre-based recommendations.
-- ⚡ **FastAPI Backend:** High-performance Python API that handles requests, integrates with external data sources, and communicates with OpenAI.
-- 🌐 **Responsive Frontend:** Sleek and minimal **React.js** interface with dynamic result rendering.
-- 🐳 **Dockerized Architecture:** Both frontend and backend are containerized for consistent local and production builds.
-- ☁️ **Private VPS Deployment:** Securely hosted on a private Linux VPS, connected to the **subhasiskalia.online** domain.
-- 🔄 **REST API Ready:** Exposes endpoints for AI summary generation, allowing easy integration with other systems.
+## Project layout
 
----
+| Folder | What it is |
+| --- | --- |
+| `movieapi/` | React + Vite web page, served by Nginx in Docker |
+| `Backend_MovieLLM/` | FastAPI service that calls OpenAI (`gpt-4o-mini`) |
 
-## 🧩 Tech Stack
+## Run locally
 
-| Layer | Technology |
-|-------|-------------|
-| **Frontend** | React.js|
-| **Backend** | FastAPI|
-| **AI Integration** | OpenAI LLM (GPT models) |
-| **Containerization** | Docker, Docker Compose |
-| **Deployment** | Private VPS (Ubuntu/Linux), Nginx Reverse Proxy |
-| **Version Control** | Git & GitHub |
+Needs Node.js, [uv](https://docs.astral.sh/uv/) (which can install Python 3.14 for you) and an OpenAI API key.
 
----
-
-## ⚙️ Project Architecture
+**1. Backend**
 
 ```bash
-ai-movie-tracker/
-├── frontend/                # React.js app
-│   ├── src/
-│   │   ├── components/      # UI components
-│   │   ├── pages/           # Main app pages
-│   │   └── services/        # API interaction layer
-│   └── Dockerfile
-│
-├── backend/                 # FastAPI server
-│   ├── main.py              # Core API logic
-│   ├── models/              # Data models (Pydantic)
-│   ├── services/            # OpenAI & movie data integration
-│   └── Dockerfile
-│
-├── docker-compose.yml       # Multi-container setup
-├── requirements.txt         # Python dependencies
-├── package.json             # Frontend dependencies
-└── README.md
-The above file strcture as present in my private VPS.
+cd Backend_MovieLLM
+echo "OPENAI_API_KEY=your-key" > .env
+uv run fastapi dev main.py
+```
+
+**2. Web page**, in a second terminal:
+
+```bash
+cd movieapi
+npm install
+npm run dev
+```
+
+Then open http://localhost:5173.
+
+## Run with Docker
+
+The Nginx settings expect the backend to be named `backend` on the same network:
+
+```bash
+docker network create movies
+docker build -t movie-backend Backend_MovieLLM
+docker build -t movie-web movieapi
+docker run -d --name backend --network movies -p 8000:8000 -e OPENAI_API_KEY=your-key movie-backend
+docker run -d --name web --network movies -p 80:80 movie-web
+```
+
+The web page calls the backend on port 8000 of the same host name, over HTTP.
+
+## API
+
+`POST /info` with `{"name": "Inception"}` returns `{"summary": "..."}`. Names can be up to 200 characters.
+
+## Settings
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | required | OpenAI key |
+| `ALLOWED_ORIGINS` | localhost and subhasiskalia.online | Websites that may call the API, separated by commas |
+| `RATE_LIMIT_PER_MINUTE` | `10` | Requests per visitor per minute |
+| `RATE_LIMIT_PER_DAY` | `200` | Total requests per day |
+
+Request limits are kept in memory per server process and reset on restart. Behind Docker or a proxy, visitors can appear to share one address and so one per-minute limit. Also set a spending limit in your OpenAI account.
+
+## Tests
+
+```bash
+cd Backend_MovieLLM
+uv run --with pytest --with httpx pytest
+```
