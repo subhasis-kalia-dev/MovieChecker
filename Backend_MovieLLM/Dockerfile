@@ -25,5 +25,5 @@ COPY . .
 # Expose FastAPI port
 EXPOSE 8000
 
-# Run FastAPI via uv
-CMD ["uv", "run", "fastapi", "dev", "main.py", "--host", "0.0.0.0", "--port", "8000"]
+# Run FastAPI in production mode
+CMD ["fastapi", "run", "main.py", "--host", "0.0.0.0", "--port", "8000"]

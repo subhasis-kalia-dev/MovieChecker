@@ -1,5 +1,5 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import Depends, FastAPI, HTTPException
+from pydantic import BaseModel, Field
 from openai import OpenAI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -8,6 +8,8 @@ import os
 #uv run fastapi dev main.py
 # Load environment variables FIRST
 load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), ".env"))
+
+from rate_limit import enforce_rate_limit  # noqa: E402  (reads its settings from .env)
 
 # ✅ Verify load (optional)
 if not os.getenv("OPENAI_API_KEY"):
@@ -20,18 +22,26 @@ app = FastAPI()
 # Initialize OpenAI client with API key
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
+# Websites whose pages may call this API from a browser (comma-separated)
+DEFAULT_ORIGINS = (
+    "http://localhost:5173,http://127.0.0.1:5173,"
+    "https://subhasiskalia.online,http://subhasiskalia.online"
+)
+allowed_origins = [
+    o.strip() for o in os.getenv("ALLOWED_ORIGINS", DEFAULT_ORIGINS).split(",") if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allow all origins temporarily
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_methods=["POST"],
+    allow_headers=["Content-Type"],
 )
 
 
 # Input model
 class UserInput(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=200)
 
 
 # Prompts
@@ -91,16 +101,21 @@ def get_messages(movie_tv_name: str):
     ]
 
 # Endpoint
-@app.post("/info")
+@app.post("/info", dependencies=[Depends(enforce_rate_limit)])
 def information(request: UserInput):
     movie_tv_name = request.name
 
     # Call OpenAI model
-    llm_response = client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=get_messages(movie_tv_name),
-        temperature=0.2,
-    )
+    try:
+        llm_response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=get_messages(movie_tv_name),
+            temperature=0.2,
+            max_tokens=800,
+        )
+    except Exception as error:
+        print(f"OpenAI API error: {error}")
+        raise HTTPException(status_code=502, detail="Could not get movie details right now.")
 
     summary_text = llm_response.choices[0].message.content
 
